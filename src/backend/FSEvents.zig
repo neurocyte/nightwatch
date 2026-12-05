@@ -76,6 +76,7 @@ const cf = struct {
     pub extern "c" fn FSEventStreamRelease(stream: *anyopaque) void;
     pub extern "c" fn dispatch_queue_create(label: [*:0]const u8, attr: ?*anyopaque) *anyopaque;
     pub extern "c" fn dispatch_release(obj: *anyopaque) void;
+    pub extern "c" fn dispatch_sync_f(queue: *anyopaque, context: ?*anyopaque, work: *const fn (?*anyopaque) callconv(.c) void) void;
     pub extern "c" var kCFAllocatorNull: *anyopaque;
 };
 
@@ -101,6 +102,8 @@ pub fn init(io: std.Io, handler: *Handler) error{}!@This() {
     };
 }
 
+fn drain_noop(_: ?*anyopaque) callconv(.c) void {}
+
 fn stop_stream(self: *@This(), allocator: std.mem.Allocator) void {
     if (self.stream) |s| {
         cf.FSEventStreamStop(s);
@@ -109,6 +112,8 @@ fn stop_stream(self: *@This(), allocator: std.mem.Allocator) void {
         self.stream = null;
     }
     if (self.queue) |q| {
+        // A callback may still be running, so we must drain first with a noop.
+        cf.dispatch_sync_f(q, null, &drain_noop);
         cf.dispatch_release(q);
         self.queue = null;
     }
